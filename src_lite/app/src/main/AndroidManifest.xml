@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- apt / npm 需要网络 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Android 11+ 包可见性：允许查询 Shizuku 是否已安装 -->
+    <queries>
+        <package android:name="moe.shizuku.privileged.api" />
+    </queries>
+
+    <!-- 前台服务（Linux 环境常驻） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <!-- Android 13+ 通知 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- 电池优化白名单（后台保活） -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <!-- JobInfo.setPersisted(true) 必需：缺此权限 schedule() 抛异常被吞，
+         导致 15 分钟心跳兜底从未注册（fix9） -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- API 28 及以下：WebView 下载到公共 Download 目录需要（API 29+ 无需） -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
+    <!-- fix16：guest 需完整读写整个 /sdcard（双向文件通道）。
+         Android 11+ 需“所有文件访问”权限；已授权 Shizuku 时可通过
+         appops 一键授予（AndroidBridge.enableAllFilesAccess / UI 按钮），
+         否则引导用户到系统设置页手动开启。 -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+
+    <application
+        android:name=".ProotBoxApp"
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.ProotBox"
+        tools:targetApi="35">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.ProotBox">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- v1.5.0：内置 WebView 已移除（外部浏览器方案），不再有
+             HarnessWebActivity；dsh Web UI 由系统浏览器承载 -->
+        <!-- 高级工具页（DSH-first 二级入口）：环境管理/终端/保活/Shizuku -->
+        <activity
+            android:name=".ui.AdvancedActivity"
+            android:exported="false"
+            android:label="高级工具"
+            android:theme="@style/Theme.ProotBox" />
+        <!-- v1.1.0：日志与升级查看/导出 -->
+        <activity
+            android:name=".ui.LogViewerActivity"
+            android:exported="false"
+            android:label="日志与升级"
+            android:theme="@style/Theme.ProotBox" />
+
+        <!-- v1.1.0：日志导出分享（cache 目录） -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.logs"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- Shizuku 桥接（JS 高权限命令通道）：应用内授权/绑定由 Shizuku API 驱动 -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <!-- 系统分享接收：文件管理器等 APP 分享文件 → Harness 工作区 imports/ -->
+        <activity
+            android:name=".share.ShareReceiverActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            PRoot 环境前台服务：运行在独立进程 :prroot。
+            Linux 容器（PRoot/Node/Harness）全部在该进程内，主进程被杀死
+            时它尽量存活（前台服务高优先级）；心跳 JobService 兜底拉起。
+            Android 14+ 要求声明 foregroundServiceType：specialUse
+            （Linux 沙箱环境类持续任务；Play 上架需在声明中说明用途，
+            见 README "商店合规说明"）。
+        -->
+        <service
+            android:name=".service.PRootService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:process=":prroot">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Ubuntu 24.04 Linux 沙箱环境（PRoot）后台运行" />
+        </service>
+
+        <!--
+            心跳守护（主进程）：JobScheduler 每 15 分钟检查 Harness 心跳，
+            失联时自动拉起 :prroot 服务/发送恢复命令。
+        -->
+        <service
+            android:name=".lifecycle.HeartbeatJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+    </application>
+
+</manifest>
