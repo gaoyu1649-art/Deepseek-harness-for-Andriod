@@ -16,7 +16,7 @@
 >   会出现按钮错位、菜单跑出视口、弹窗被截断等问题；且小屏内存紧张时
 >   WebView 软件渲染易触发 `tile 内存超限`（画面无法绘制）。**实测（CDP
 >   逐按钮审计）平板 1280 视口下核心按钮 100% 可点、设置面板完整展开。**
-> - **手机用户**：应用启动时会自动锁定横屏兜底（接近 800px 宽），但体验
+> - **手机用户**：推荐强制横屏加请求桌面端网站，但体验
 >   仍不及平板，强烈建议平板使用。
 > - **安装前请先安装 [Shizuku](https://shizuku.rikka.app/)**（可选但强烈
 >   推荐）。开启 Shizuku 授权后，Agent 才能调用系统级能力（读写外部文件、
@@ -536,7 +536,7 @@ dsh plugin --profile web add Small-tailqwq/dsh-deep-whale
 
 | 版本 | 文件 | 说明 |
 |---|---|---|
-| v1.5.1（versionCode 39） | `Deepseek-harness-v1.5.1.apk` | 当前正式版：外部浏览器方案 + 状态自愈 + 社区 bug 修复 |
+| v1.5.1（versionCode 39） | `Deepseek-harness-v1.5.1.apk` | 
 
 - **获取方式**：Release 页下载 `Deepseek-harness-v1.5.1.apk`（约 130MB，含 dsh rc.6 离线包）。
 - **安装**：`adb install -r Deepseek-harness-v1.5.1.apk`（覆盖安装保留全部数据）。
